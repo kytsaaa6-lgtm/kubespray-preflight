@@ -1,0 +1,46 @@
+# kubespray-preflight 설정 예제
+# 모든 항목은 선택 사항입니다. 빈 값이거나 누락되면 해당 체크는 자동으로 skip 됩니다.
+
+kubespray:
+  # CLI 인자 --inventory 가 우선합니다.
+  inventory: inventory/mycluster
+
+# 오프라인 미러 검증
+offline:
+  registry:
+    url: https://registry.internal.example.com
+    # rewrite_registry_host=true 이면 kubespray defaults 의
+    # 'registry.k8s.io/...' 같은 경로의 호스트를 위 url 로 갈아끼워
+    # 'registry.internal.example.com/...' 으로 HEAD 요청합니다.
+    rewrite_registry_host: true
+    insecure: false
+    timeout: 10
+    concurrency: 8          # 동시 HEAD 요청 수
+    budget_seconds: 120     # 이 체크 전체 시간 예산
+    # username: harbor_robot
+    # password: ********
+  files_mirror:
+    url: https://files.internal.example.com
+    rewrite_url_base: true   # path 만 살리고 host 만 위 url 로 교체
+    insecure: false
+    timeout: 10
+    concurrency: 8
+    budget_seconds: 120
+
+# upstream kubespray 와 patch diff 비교 (custom_diff 체크)
+upstream:
+  ref: v2.24.0
+  # ref 가 로컬에 없으면 이 remote 로 fetch 시도 (read-only)
+  remote: https://github.com/kubernetes-sigs/kubespray.git
+
+# (선택) target_os 체크용. 비어 있으면 SSH 검사 스킵
+# 한두 개 노드만 넣어도 충분합니다 - 동일한 골든 이미지 가정.
+ssh_targets: []
+#   - host: 10.0.0.11
+#     user: ubuntu
+#     key: ~/.ssh/id_rsa
+#     port: 22
+#     bastion:
+#       host: bastion.example.com
+#       user: ubuntu
+#       key: ~/.ssh/id_rsa

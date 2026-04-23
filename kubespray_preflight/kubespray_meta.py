@@ -1,0 +1,480 @@
+"""Parse a customised kubespray tree to extract everything we need.
+
+We do NOT execute Ansible. We parse YAML directly to gather:
+
+* inventory groups + hosts
+* effective variables for each host (group_vars merged, with all/<group>/host_vars)
+* the canonical version variables (kube_version, etcd_version, ...)
+* container images that will be pulled (best-effort: scan defaults/main.yml and roles)
+* binary download URLs the kubespray downloader role will use
+
+Everything is best-effort and forgiving: a missing file or unusual layout
+yields a Finding rather than a crash, so the tool keeps producing useful
+output on customised forks.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Iterable
+
+import yaml
+
+# kubespray well-known relative paths
+DEFAULT_INVENTORY_DIRS = [
+    "inventory/sample",
+    "inventory/mycluster",
+]
+DOWNLOAD_DEFAULTS = "roles/kubespray-defaults/defaults/main/download.yml"
+ALT_DOWNLOAD_DEFAULTS = [
+    "roles/kubespray-defaults/defaults/main/main.yml",
+    "roles/kubespray_defaults/defaults/main.yml",
+    "roles/download/defaults/main.yml",
+]
+KUBE_DEFAULTS_GLOB = "roles/kubespray-defaults/defaults/main/*.yml"
+
+# Important version vars we always want to surface
+KEY_VERSION_VARS = [
+    "kube_version",
+    "etcd_version",
+    "containerd_version",
+    "docker_version",
+    "crio_version",
+    "runc_version",
+    "calico_version",
+    "cilium_version",
+    "flannel_version",
+    "kube_ovn_version",
+    "coredns_version",
+    "metrics_server_version",
+    "helm_version",
+    "cni_version",
+    "nerdctl_version",
+    "crictl_version",
+    "kubeadm_version",
+]
+
+
+@dataclass
+class HostEntry:
+    name: str
+    ansible_host: str | None = None
+    ansible_user: str | None = None
+    groups: list[str] = field(default_factory=list)
+
+
+@dataclass
+class KubesprayTree:
+    root: Path
+    inventory_dir: Path
+    hosts: dict[str, HostEntry] = field(default_factory=dict)
+    groups: dict[str, list[str]] = field(default_factory=dict)
+    group_vars: dict[str, dict[str, Any]] = field(default_factory=dict)
+    host_vars: dict[str, dict[str, Any]] = field(default_factory=dict)
+    defaults: dict[str, Any] = field(default_factory=dict)
+    kubespray_version: str | None = None
+    requires_ansible: str | None = None
+
+    def all_vars(self) -> dict[str, Any]:
+        """Merged effective vars (defaults < group all < other groups)."""
+        merged: dict[str, Any] = {}
+        merged.update(self.defaults)
+        if "all" in self.group_vars:
+            merged.update(self.group_vars["all"])
+        for name, vars_ in self.group_vars.items():
+            if name == "all":
+                continue
+            merged.update(vars_)
+        return merged
+
+
+# ---------------------------------------------------------------------------
+# YAML loading helpers
+# ---------------------------------------------------------------------------
+
+
+def _safe_load(path: Path) -> Any:
+    try:
+        with path.open("r", encoding="utf-8") as fh:
+            return yaml.safe_load(fh)
+    except Exception:
+        return None
+
+
+def _load_dir_yaml(directory: Path) -> dict[str, Any]:
+    """Merge all *.yml/*.yaml under a directory into one dict (file-name agnostic)."""
+    out: dict[str, Any] = {}
+    if not directory.exists():
+        return out
+    for p in sorted(directory.rglob("*.y*ml")):
+        data = _safe_load(p)
+        if isinstance(data, dict):
+            out.update(data)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Inventory parsing
+# ---------------------------------------------------------------------------
+
+
+def _parse_ini_inventory(path: Path) -> tuple[dict[str, HostEntry], dict[str, list[str]]]:
+    hosts: dict[str, HostEntry] = {}
+    groups: dict[str, list[str]] = {}
+    current_group = "ungrouped"
+    children_mode = False
+
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or line.startswith(";"):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1]
+            children_mode = section.endswith(":children")
+            current_group = section.split(":")[0]
+            groups.setdefault(current_group, [])
+            continue
+
+        if children_mode:
+            child = line.split()[0]
+            groups.setdefault(current_group, []).append(f"@{child}")
+            continue
+
+        # host line: "host1 ansible_host=10.0.0.1 ansible_user=ubuntu"
+        parts = line.split()
+        name = parts[0]
+        attrs: dict[str, str] = {}
+        for tok in parts[1:]:
+            if "=" in tok:
+                k, v = tok.split("=", 1)
+                attrs[k] = v
+        hosts.setdefault(
+            name,
+            HostEntry(
+                name=name,
+                ansible_host=attrs.get("ansible_host"),
+                ansible_user=attrs.get("ansible_user"),
+            ),
+        )
+        groups.setdefault(current_group, []).append(name)
+
+    # Resolve group children (@child references)
+    resolved: dict[str, list[str]] = {}
+    for g, members in groups.items():
+        resolved[g] = []
+
+        def expand(group_name: str, seen: set[str]) -> Iterable[str]:
+            if group_name in seen:
+                return []
+            seen.add(group_name)
+            out: list[str] = []
+            for m in groups.get(group_name, []):
+                if m.startswith("@"):
+                    out.extend(expand(m[1:], seen))
+                else:
+                    out.append(m)
+            return out
+
+        resolved[g] = list(dict.fromkeys(expand(g, set())))
+
+    # Backfill host -> groups
+    for g, members in resolved.items():
+        for h in members:
+            hosts.setdefault(h, HostEntry(name=h))
+            if g not in hosts[h].groups:
+                hosts[h].groups.append(g)
+
+    return hosts, resolved
+
+
+def _parse_yaml_inventory(path: Path) -> tuple[dict[str, HostEntry], dict[str, list[str]]]:
+    data = _safe_load(path) or {}
+    hosts: dict[str, HostEntry] = {}
+    groups: dict[str, list[str]] = {}
+
+    def walk(group_name: str, node: dict) -> None:
+        groups.setdefault(group_name, [])
+        for hname, attrs in (node.get("hosts") or {}).items():
+            attrs = attrs or {}
+            hosts.setdefault(
+                hname,
+                HostEntry(
+                    name=hname,
+                    ansible_host=attrs.get("ansible_host"),
+                    ansible_user=attrs.get("ansible_user"),
+                ),
+            )
+            groups[group_name].append(hname)
+            if group_name not in hosts[hname].groups:
+                hosts[hname].groups.append(group_name)
+        for child_name, child_node in (node.get("children") or {}).items():
+            walk(child_name, child_node or {})
+            groups[group_name].extend(groups.get(child_name, []))
+
+    root = data.get("all") or {}
+    walk("all", root)
+    return hosts, groups
+
+
+def parse_inventory(path: Path) -> tuple[dict[str, HostEntry], dict[str, list[str]]]:
+    if path.is_dir():
+        # Find inventory.ini / inventory.yaml / hosts / hosts.yaml
+        candidates = [
+            path / "inventory.ini",
+            path / "hosts.ini",
+            path / "hosts",
+            path / "inventory.yaml",
+            path / "inventory.yml",
+            path / "hosts.yaml",
+            path / "hosts.yml",
+        ]
+        path = next((c for c in candidates if c.exists()), path)
+
+    if path.suffix in {".yaml", ".yml"} or _looks_like_yaml(path):
+        return _parse_yaml_inventory(path)
+    return _parse_ini_inventory(path)
+
+
+def _looks_like_yaml(path: Path) -> bool:
+    try:
+        head = path.read_text(encoding="utf-8", errors="replace").lstrip()
+    except Exception:
+        return False
+    return head.startswith("all:") or head.startswith("---")
+
+
+# ---------------------------------------------------------------------------
+# group_vars / host_vars
+# ---------------------------------------------------------------------------
+
+
+def load_inventory_vars(inventory_dir: Path) -> tuple[dict[str, dict], dict[str, dict]]:
+    """Return (group_vars_by_group, host_vars_by_host)."""
+    gv_dir = inventory_dir / "group_vars"
+    hv_dir = inventory_dir / "host_vars"
+
+    group_vars: dict[str, dict] = {}
+    if gv_dir.exists():
+        for entry in gv_dir.iterdir():
+            if entry.is_dir():
+                group_vars[entry.name] = _load_dir_yaml(entry)
+            elif entry.suffix in {".yml", ".yaml"}:
+                data = _safe_load(entry) or {}
+                if isinstance(data, dict):
+                    group_vars[entry.stem] = data
+
+    host_vars: dict[str, dict] = {}
+    if hv_dir.exists():
+        for entry in hv_dir.iterdir():
+            if entry.is_dir():
+                host_vars[entry.name] = _load_dir_yaml(entry)
+            elif entry.suffix in {".yml", ".yaml"}:
+                data = _safe_load(entry) or {}
+                if isinstance(data, dict):
+                    host_vars[entry.stem] = data
+
+    return group_vars, host_vars
+
+
+def load_kubespray_defaults(root: Path) -> dict[str, Any]:
+    """Slurp kubespray's defaults/main yaml(s) for version/url variables."""
+    out: dict[str, Any] = {}
+    candidates: list[Path] = []
+    candidates.extend(root.glob(KUBE_DEFAULTS_GLOB))
+    for rel in [DOWNLOAD_DEFAULTS, *ALT_DOWNLOAD_DEFAULTS]:
+        p = root / rel
+        if p.exists():
+            candidates.append(p)
+    for p in candidates:
+        data = _safe_load(p)
+        if isinstance(data, dict):
+            for k, v in data.items():
+                out.setdefault(k, v)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# High-level loader
+# ---------------------------------------------------------------------------
+
+
+def load_tree(root: Path, inventory: Path | None = None) -> KubesprayTree:
+    inv_path = inventory or _autodetect_inventory(root)
+    if inv_path is None:
+        raise FileNotFoundError(
+            f"inventory 폴더를 찾지 못했습니다. --inventory <path> 로 지정해 주세요. "
+            f"기본 후보: {DEFAULT_INVENTORY_DIRS}"
+        )
+    inv_path = inv_path if inv_path.is_absolute() else (root / inv_path)
+    hosts, groups = parse_inventory(inv_path)
+    inv_dir = inv_path if inv_path.is_dir() else inv_path.parent
+    group_vars, host_vars = load_inventory_vars(inv_dir)
+    defaults = load_kubespray_defaults(root)
+    return KubesprayTree(
+        root=root,
+        inventory_dir=inv_dir,
+        hosts=hosts,
+        groups=groups,
+        group_vars=group_vars,
+        host_vars=host_vars,
+        defaults=defaults,
+        kubespray_version=_detect_kubespray_version(root),
+        requires_ansible=_detect_required_ansible(root),
+    )
+
+
+def _detect_kubespray_version(root: Path) -> str | None:
+    for rel in ("VERSION", "Roles/version", "version"):
+        p = root / rel
+        if p.is_file():
+            try:
+                v = p.read_text(encoding="utf-8").strip().splitlines()[0]
+                if v:
+                    return v
+            except Exception:
+                pass
+    setup_py = root / "setup.py"
+    if setup_py.exists():
+        try:
+            text = setup_py.read_text(encoding="utf-8", errors="replace")
+            m = re.search(r"version\s*=\s*['\"]([^'\"]+)['\"]", text)
+            if m:
+                return m.group(1)
+        except Exception:
+            pass
+    galaxy = root / "galaxy.yml"
+    if galaxy.exists():
+        data = _safe_load(galaxy)
+        if isinstance(data, dict) and "version" in data:
+            return str(data["version"])
+    return None
+
+
+def _detect_required_ansible(root: Path) -> str | None:
+    candidates = [
+        root / "meta" / "runtime.yml",
+        root / "meta" / "main.yml",
+        root / "ansible_version.yml",
+    ]
+    for p in candidates:
+        if p.is_file():
+            data = _safe_load(p)
+            if isinstance(data, dict):
+                ra = data.get("requires_ansible") or data.get("required_ansible")
+                if ra:
+                    return str(ra)
+    req = root / "requirements.txt"
+    if req.is_file():
+        try:
+            for line in req.read_text(encoding="utf-8").splitlines():
+                if line.lower().startswith("ansible"):
+                    return line.strip()
+        except Exception:
+            pass
+    return None
+
+
+def _autodetect_inventory(root: Path) -> Path | None:
+    for rel in DEFAULT_INVENTORY_DIRS:
+        p = root / rel
+        if p.exists():
+            return p
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Variable rendering (very small Jinja-ish) for *_image_repo / _version refs
+# ---------------------------------------------------------------------------
+
+JINJA_REF = re.compile(r"\{\{\s*([a-zA-Z0-9_]+)\s*\}\}")
+
+
+def render_var(value: Any, ctx: dict[str, Any], depth: int = 0) -> str:
+    """Resolve simple {{ var }} references against a flat context."""
+    if depth > 10 or value is None:
+        return str(value) if value is not None else ""
+    s = str(value)
+    out = s
+    for ref in JINJA_REF.findall(s):
+        if ref in ctx:
+            out = out.replace("{{ " + ref + " }}", render_var(ctx[ref], ctx, depth + 1))
+            out = out.replace("{{" + ref + "}}", render_var(ctx[ref], ctx, depth + 1))
+    return out
+
+
+def collect_image_refs(tree: KubesprayTree) -> list[dict[str, str]]:
+    """Best-effort collect container image references from kubespray defaults.
+
+    Looks for variable pairs like ``foo_image_repo`` + ``foo_image_tag``,
+    or single ``*_image`` strings, and renders them with merged vars.
+    Returns list of {var, image} dicts.
+    """
+    ctx = tree.all_vars()
+    out: list[dict[str, str]] = []
+
+    repo_vars = {k: v for k, v in ctx.items() if k.endswith("_image_repo") and isinstance(v, (str, int))}
+    tag_vars = {k: v for k, v in ctx.items() if k.endswith("_image_tag") and isinstance(v, (str, int))}
+
+    for repo_var, repo_val in repo_vars.items():
+        prefix = repo_var.rsplit("_image_repo", 1)[0]
+        tag_var = f"{prefix}_image_tag"
+        if tag_var in tag_vars:
+            repo = render_var(repo_val, ctx)
+            tag = render_var(tag_vars[tag_var], ctx)
+            if repo:
+                out.append({"var": prefix, "image": f"{repo}:{tag}" if tag else repo})
+
+    # single _image variables
+    for k, v in ctx.items():
+        if k.endswith("_image") and isinstance(v, (str, int)):
+            rendered = render_var(v, ctx)
+            if ":" in rendered or "/" in rendered:
+                out.append({"var": k, "image": rendered})
+
+    seen: set[str] = set()
+    deduped: list[dict[str, str]] = []
+    for item in out:
+        if item["image"] in seen:
+            continue
+        seen.add(item["image"])
+        deduped.append(item)
+    return deduped
+
+
+URL_VAR_SUFFIXES = (
+    "_url",
+    "_download_url",
+    "_chart_url",
+    "_chart_repo",
+    "_repo_url",
+    "_helm_repo",
+)
+
+
+def collect_download_urls(tree: KubesprayTree) -> list[dict[str, str]]:
+    """Collect URLs (binary, chart, helm repo, …) referenced in defaults."""
+    ctx = tree.all_vars()
+    out: list[dict[str, str]] = []
+    for k, v in ctx.items():
+        if not isinstance(v, str):
+            continue
+        if not k.endswith(URL_VAR_SUFFIXES):
+            continue
+        rendered = render_var(v, ctx)
+        if rendered.startswith("http://") or rendered.startswith("https://"):
+            out.append({"var": k, "url": rendered})
+    seen: set[str] = set()
+    deduped: list[dict[str, str]] = []
+    for item in out:
+        if item["url"] in seen:
+            continue
+        seen.add(item["url"])
+        deduped.append(item)
+    return deduped
+
+
+def collect_versions(tree: KubesprayTree) -> dict[str, str]:
+    ctx = tree.all_vars()
+    return {k: str(ctx[k]) for k in KEY_VERSION_VARS if k in ctx}

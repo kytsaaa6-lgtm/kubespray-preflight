@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kubespray-preflight"
+version = "0.1.0"
+description = "Static + dry-run preflight for customised offline kubespray. Catch breakage before you spend hours installing."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "Apache-2.0" }
+dependencies = [
+    "typer>=0.12.0",
+    "rich>=13.7.0",
+    "PyYAML>=6.0",
+    "Jinja2>=3.1.0",
+    "requests>=2.31.0",
+    "paramiko>=3.4.0",
+    "packaging>=23.0",
+    "typing_extensions>=4.5.0",
+]
+
+[project.scripts]
+kubespray-preflight = "kubespray_preflight.cli:app"
+kspf = "kubespray_preflight.cli:app"
+
+[tool.setuptools.packages.find]
+include = ["kubespray_preflight*"]
