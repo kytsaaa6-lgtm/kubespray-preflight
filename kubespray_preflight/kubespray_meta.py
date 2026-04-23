@@ -385,23 +385,127 @@ def _autodetect_inventory(root: Path) -> Path | None:
 
 
 # ---------------------------------------------------------------------------
-# Variable rendering (very small Jinja-ish) for *_image_repo / _version refs
+# Variable rendering — best-effort Jinja2 subset for kubespray defaults
 # ---------------------------------------------------------------------------
+#
+# We do NOT shell out to Ansible or Jinja2 (that would require an actual
+# inventory + connection). Instead we handle the subset of Jinja that
+# kubespray *actually* uses in its defaults/*.yml:
+#
+#   {{ var }}                          simple reference
+#   {{ var | default('fallback') }}    default filter (string/bool/int literal)
+#   {{ var | default(other_var) }}     default filter with var fallback
+#   {{ var ~ '_suffix' }}              string concatenation
+#   {{ var1 ~ var2 }}                  var concat
+#   {{ var | upper / lower / trim }}   common string filters (ignored → var value)
+#   {{ (var | int) + 1 }}             numeric expressions — yielded as-is
+#
+# Anything we can't resolve cleanly is left as the original {{ … }} token so
+# it stays visible rather than silently disappearing.
 
-JINJA_REF = re.compile(r"\{\{\s*([a-zA-Z0-9_]+)\s*\}\}")
+_WS = r"\s*"
+# Full {{ ... }} expression including optional filters
+JINJA_EXPR = re.compile(r"\{\{(.+?)\}\}", re.DOTALL)
+
+# Patterns for things we understand inside {{ }}
+_VAR = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*$")
+_DEFAULT_STR = re.compile(
+    r"^([a-zA-Z_][a-zA-Z0-9_]*)\s*\|\s*default\s*\(\s*(?:'([^']*)'|\"([^\"]*)\"|([a-zA-Z_][a-zA-Z0-9_]*)|(true|false|True|False)|(-?[0-9]+(?:\.[0-9]+)?))\s*\)$"
+)
+_CONCAT = re.compile(r"^(.+?)\s*~\s*(.+)$")
+_SIMPLE_FILTER = re.compile(
+    r"^([a-zA-Z_][a-zA-Z0-9_]*)\s*\|(?:\s*[a-zA-Z_][a-zA-Z0-9_]*)+$"
+)
+
+
+def _resolve_expr(expr: str, ctx: dict[str, Any], depth: int) -> str | None:
+    """Try to resolve a single Jinja expression body.  Returns None if we
+    can't handle it (caller keeps the original {{ expr }} token)."""
+    expr = expr.strip()
+    if not expr:
+        return None
+
+    # Simple variable reference: {{ var }}
+    if _VAR.match(expr):
+        if expr in ctx:
+            return render_var(ctx[expr], ctx, depth + 1)
+        return None  # undefined — keep token
+
+    # {{ var | default(...) }}
+    m = _DEFAULT_STR.match(expr)
+    if m:
+        var, s1, s2, other_var, bool_val, num_val = m.groups()
+        if var in ctx:
+            val = ctx[var]
+            if val is not None and val != "":
+                return render_var(val, ctx, depth + 1)
+        # var not set or empty — use default
+        if s1 is not None:
+            return s1
+        if s2 is not None:
+            return s2
+        if other_var is not None:
+            if other_var in ctx:
+                return render_var(ctx[other_var], ctx, depth + 1)
+            return other_var
+        if bool_val is not None:
+            return bool_val.lower()
+        if num_val is not None:
+            return num_val
+        return ""
+
+    # {{ a ~ b }} string concatenation — recurse on each part
+    m2 = _CONCAT.match(expr)
+    if m2:
+        left_expr = m2.group(1).strip()
+        right_expr = m2.group(2).strip()
+
+        def _as_literal(e: str) -> str | None:
+            if (e.startswith("'") and e.endswith("'")) or (
+                e.startswith('"') and e.endswith('"')
+            ):
+                return e[1:-1]
+            return None
+
+        left = _as_literal(left_expr)
+        if left is None:
+            left = _resolve_expr(left_expr, ctx, depth + 1)
+        right = _as_literal(right_expr)
+        if right is None:
+            right = _resolve_expr(right_expr, ctx, depth + 1)
+        if left is not None and right is not None:
+            return left + right
+        return None
+
+    # {{ var | upper | trim … }} — simple passthrough filters we ignore
+    if _SIMPLE_FILTER.match(expr):
+        var = expr.split("|")[0].strip()
+        if var in ctx:
+            return render_var(ctx[var], ctx, depth + 1)
+        return None
+
+    return None  # give up — keep original token
 
 
 def render_var(value: Any, ctx: dict[str, Any], depth: int = 0) -> str:
-    """Resolve simple {{ var }} references against a flat context."""
-    if depth > 10 or value is None:
+    """Resolve Jinja2 variable references against a flat context dict.
+
+    Handles:
+    * ``{{ var }}``
+    * ``{{ var | default('fallback') }}``
+    * ``{{ var | default(other_var) }}``
+    * ``{{ a ~ b }}`` string concatenation
+    * Simple pass-through filters (``| lower``, ``| upper``, ``| trim``)
+    """
+    if depth > 12 or value is None:
         return str(value) if value is not None else ""
     s = str(value)
-    out = s
-    for ref in JINJA_REF.findall(s):
-        if ref in ctx:
-            out = out.replace("{{ " + ref + " }}", render_var(ctx[ref], ctx, depth + 1))
-            out = out.replace("{{" + ref + "}}", render_var(ctx[ref], ctx, depth + 1))
-    return out
+
+    def _replacer(m: re.Match) -> str:
+        resolved = _resolve_expr(m.group(1), ctx, depth)
+        return resolved if resolved is not None else m.group(0)
+
+    return JINJA_EXPR.sub(_replacer, s)
 
 
 def collect_image_refs(tree: KubesprayTree) -> list[dict[str, str]]:
