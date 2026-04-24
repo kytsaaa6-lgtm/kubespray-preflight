@@ -33,7 +33,19 @@ ALT_DOWNLOAD_DEFAULTS = [
     "roles/kubespray_defaults/defaults/main.yml",
     "roles/download/defaults/main.yml",
 ]
-KUBE_DEFAULTS_GLOB = "roles/kubespray-defaults/defaults/main/*.yml"
+# Default-vars globs we slurp. Cover both spellings (hyphen vs underscore)
+# kubespray uses across versions, plus etcd_defaults (>= 2.27).
+KUBE_DEFAULTS_GLOBS = [
+    "roles/kubespray-defaults/defaults/main/*.yml",
+    "roles/kubespray-defaults/vars/main/*.yml",
+    "roles/kubespray_defaults/defaults/main/*.yml",
+    "roles/kubespray_defaults/vars/main/*.yml",
+    "roles/etcd_defaults/defaults/main/*.yml",
+    "roles/etcd-defaults/defaults/main/*.yml",
+    "roles/download/defaults/main/*.yml",
+]
+# Backward-compat alias (one or two checks still import the old name).
+KUBE_DEFAULTS_GLOB = KUBE_DEFAULTS_GLOBS[0]
 
 # Important version vars we always want to surface
 KEY_VERSION_VARS = [
@@ -279,14 +291,26 @@ def load_inventory_vars(inventory_dir: Path) -> tuple[dict[str, dict], dict[str,
 
 
 def load_kubespray_defaults(root: Path) -> dict[str, Any]:
-    """Slurp kubespray's defaults/main yaml(s) for version/url variables."""
+    """Slurp kubespray's defaults/main yaml(s) for version/url variables.
+
+    Walks every well-known glob (both ``kubespray-defaults`` and the
+    underscore variant ``kubespray_defaults`` introduced around 2.27, plus
+    ``etcd_defaults`` and ``download``) so that this works on customised
+    forks regardless of which naming convention they happened to keep.
+    """
     out: dict[str, Any] = {}
     candidates: list[Path] = []
-    candidates.extend(root.glob(KUBE_DEFAULTS_GLOB))
+    seen_paths: set[Path] = set()
+    for glob_pat in KUBE_DEFAULTS_GLOBS:
+        for p in root.glob(glob_pat):
+            if p not in seen_paths:
+                candidates.append(p)
+                seen_paths.add(p)
     for rel in [DOWNLOAD_DEFAULTS, *ALT_DOWNLOAD_DEFAULTS]:
         p = root / rel
-        if p.exists():
+        if p.exists() and p not in seen_paths:
             candidates.append(p)
+            seen_paths.add(p)
     for p in candidates:
         data = _safe_load(p)
         if isinstance(data, dict):

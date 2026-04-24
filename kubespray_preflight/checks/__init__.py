@@ -20,6 +20,7 @@ from . import (
     target_os,
     variables,
     version_matrix,
+    viola_helm,
 )
 
 CheckFunc = Callable[[dict], CheckResult]
@@ -40,6 +41,7 @@ REGISTRY: dict[str, CheckFunc] = {
     "offline_files": offline_files.run,
     "custom_diff": custom_diff.run,
     "target_os": target_os.run,
+    "viola_helm": viola_helm.run,
 }
 
 

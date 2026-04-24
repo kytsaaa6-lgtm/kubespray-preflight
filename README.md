@@ -111,6 +111,42 @@ kspf diagnose /path/to/kubespray --config config.yaml --only inventory,offline_i
 | `offline_files` | 사설 파일 미러에 모든 다운로드 URL/차트/repo 가 있는지 (`HEAD`, 병렬 처리) | 미러 도달성 |
 | `custom_diff` | upstream kubespray 대비 변경 파일 / 위험 영역 (control-plane/etcd/network_plugin) | git, (선택) 인터넷 |
 | `target_os` | 노드 OS 사전조건: swap/SELinux/ip_forward/br_netfilter/디스크/firewalld | SSH 자격증명 |
+| `viola_helm` | viola-packaging 의 `kubernetes-apps/viola_helm` role 검증 (chart_ref ↔ helm/ 폴더, render/copy 루프 동기화, 템플릿 존재, 필수 런타임 변수, cluster.yml wireup) | 없음 |
+
+## viola-packaging 워크플로
+
+`viola-packaging` 레포는 OpenStack 위에 만들어진 인프라에 kubespray 를
+실행해 Kubernetes 를 깔고, 그 위에 자체 `kubernetes-apps/viola_helm` role
+이 istio / kiali / fluxcd / velero / vpa / viola-biz-monitoring 등을
+배포합니다. 이 도구는 그 패치된 트리를 **실제 설치 없이** 검증하는 데
+최적화돼 있습니다.
+
+```bash
+cp examples/viola-packaging.yaml kspf-viola.yaml
+# 필요 시 packaging_root / runtime_provided 등을 환경에 맞게 수정
+
+kspf diagnose /path/to/viola-packaging/kubespray/2.29.0/999_kubespray \
+    --config kspf-viola.yaml \
+    --md-out report.md \
+    --fail-on error
+```
+
+`viola_helm` 체크가 자동으로 다음을 잡아냅니다:
+
+* `roles/kubernetes-apps/viola_helm/tasks/main.yml` 의 **render 루프 ↔ copy 루프**
+  가 어긋나면 (template 만 만들고 control-plane 으로 복사 안 됨, 또는 그 반대)
+  → 즉시 ERROR. AGENTS.md 의 "values-*.yaml.j2 추가 시 양쪽 루프 동기화" 규칙.
+* `chart_ref: viola-helm/<x>` 가 가리키는 차트가 `viola-packaging/helm/<x>/Chart.yaml`
+  에 실제로 존재하는지 — 오타나 helm 폴더 누락 시 ERROR.
+* `values_files:` 경로가 copy 루프가 만들어 줄 파일과 일치하는지.
+* 필수 런타임 변수(`helm_repo_url`, `harbor_url`, `minio_*`, `stack_name`, …)가
+  group_vars 에 정의돼 있거나 `viola_helm.runtime_provided` 에 명시적으로
+  외부 주입으로 선언돼 있는지.
+* `playbooks/cluster.yml` 에 role 와이어업이 살아있는지.
+
+기존 체크들도 그대로 동작합니다 — 특히 `containerd_mirrors`, `offline_images`,
+`variables`, `version_matrix` 가 viola-packaging 의 오프라인 미러 (`10.255.42.176:5000`,
+`10.255.42.176:8081/repository/viola-raw`) 와 함께 검증해 줍니다.
 
 ## CLI 명령
 

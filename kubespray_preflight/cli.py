@@ -29,7 +29,7 @@ console = Console()
 
 SEVERITY_LEVELS = {s.value: s for s in Severity}
 
-CONFIG_TOP_KEYS = {"kubespray", "offline", "upstream", "ssh_targets"}
+CONFIG_TOP_KEYS = {"kubespray", "offline", "upstream", "ssh_targets", "viola_helm"}
 KUBESPRAY_KEYS = {"inventory"}
 OFFLINE_KEYS = {"registry", "files_mirror"}
 REGISTRY_KEYS = {
@@ -41,6 +41,7 @@ FILES_KEYS = {
     "username", "password", "concurrency", "budget_seconds",
 }
 UPSTREAM_KEYS = {"ref", "remote"}
+VIOLA_HELM_KEYS = {"packaging_root", "required_runtime_vars", "runtime_provided"}
 
 
 def _load_yaml(path: Path) -> dict:
@@ -70,6 +71,7 @@ def _check_config_typos(cfg: dict) -> list[str]:
     check("offline.registry", REGISTRY_KEYS, off.get("registry") or {})
     check("offline.files_mirror", FILES_KEYS, off.get("files_mirror") or {})
     check("upstream", UPSTREAM_KEYS, cfg.get("upstream") or {})
+    check("viola_helm", VIOLA_HELM_KEYS, cfg.get("viola_helm") or {})
 
     return issues
 
@@ -196,6 +198,7 @@ def diagnose(
         "offline_files": (cfg.get("offline") or {}).get("files_mirror"),
         "upstream": cfg.get("upstream"),
         "ssh_targets": cfg.get("ssh_targets") or [],
+        "viola_helm": cfg.get("viola_helm") or {},
     }
 
     selected = checks.available_checks()

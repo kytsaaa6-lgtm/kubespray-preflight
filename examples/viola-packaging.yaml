@@ -1,0 +1,68 @@
+# kubespray-preflight 설정 — viola-packaging 전용 예제
+#
+# viola-packaging 의 kubespray 트리는
+#   <viola-packaging>/kubespray/<version>/999_kubespray
+# 위치에 있습니다. 다음 명령으로 사용하세요:
+#
+#   kspf diagnose <viola-packaging>/kubespray/2.29.0/999_kubespray \
+#       --config kspf-viola.yaml \
+#       --md-out report.md
+#
+# AGENTS.md 의 "active scope = 2.29.0" 규칙에 맞춰 다른 버전 폴더는
+# 따로 진단 돌리지 않으면 됩니다.
+
+kubespray:
+  inventory: inventory/local
+
+# viola-packaging 전용 체크 설정.
+viola_helm:
+  # helm/ 폴더가 있는 viola-packaging repo 루트.
+  # 주석 처리하면 자동 탐지(상위 디렉터리에서 helm/Chart.yaml 발견 시) 됩니다.
+  # packaging_root: /path/to/viola-packaging
+
+  # 이 변수들은 group_vars 에 없어도 OK — 빌드/배포 파이프라인에서
+  # --extra-vars / 환경변수로 주입한다는 의미. 빠지면 group_vars 에 정의된
+  # 것으로 간주하지 않고 즉시 ERROR 가 뜹니다.
+  runtime_provided:
+    - harbor_url
+    - minio_url
+    - minio_accessKey
+    - minio_secretKey
+    - stack_name
+
+  # 기본 필수 변수 목록을 덮어쓰고 싶다면 정의 (생략 시 viola_helm.py 의
+  # DEFAULT_REQUIRED_RUNTIME_VARS 사용).
+  # required_runtime_vars:
+  #   - helm_repo_url
+  #   - harbor_url
+  #   - minio_url
+  #   - minio_accessKey
+  #   - minio_secretKey
+  #   - stack_name
+  #   - cilium_helm_repo_url
+
+# 사내 mirror 가 빌드러너에서 도달 가능할 때만 활성화. 도달 불가면 그냥
+# 통째로 주석 처리하면 offline_images / offline_files 체크가 자동 skip 됩니다.
+# offline:
+#   registry:
+#     url: http://10.255.42.176:5000
+#     rewrite_registry_host: true
+#     insecure: true
+#     concurrency: 8
+#     budget_seconds: 120
+#   files_mirror:
+#     url: http://10.255.42.176:8081/repository/viola-raw
+#     rewrite_url_base: true
+#     concurrency: 8
+#     budget_seconds: 120
+
+# upstream kubespray v2.29.0 와 patch diff 보기 (custom_diff 체크).
+# 인터넷이 막혀있다면 ref 만 두고 remote 는 비워두세요 — 로컬에 fetch 된
+# 상태에서만 동작.
+upstream:
+  ref: v2.29.0
+  remote: https://github.com/kubernetes-sigs/kubespray.git
+
+# target_os 체크는 실제 OpenStack 클러스터 노드에 SSH 가 가능할 때만
+# 활성화하세요. CI 에서는 보통 비워둡니다.
+ssh_targets: []
