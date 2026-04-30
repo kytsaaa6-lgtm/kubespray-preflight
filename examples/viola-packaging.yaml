@@ -66,3 +66,82 @@ upstream:
 # target_os 체크는 실제 OpenStack 클러스터 노드에 SSH 가 가능할 때만
 # 활성화하세요. CI 에서는 보통 비워둡니다.
 ssh_targets: []
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 런타임 인프라 체크 (신규)
+# 아래 섹션들은 실제 인프라에 HTTP / TCP / SSH 로 연결합니다.
+# 각 섹션을 주석 처리하면 해당 체크가 자동으로 skip 됩니다.
+# ──────────────────────────────────────────────────────────────────────────────
+
+# Phase 0: HAProxy VIP / control-plane backend TCP 연결성 확인.
+# vip / backends 는 inventory 의 haproxy / kube_control_plane 그룹에서 자동 추출됩니다.
+# strict: true 로 하면 연결 실패 시 WARN 대신 ERROR 로 올라갑니다 (재설치 시 권장).
+# haproxy_network:
+#   vip: 10.255.42.xxx          # 생략 시 inventory haproxy 그룹 자동 추출
+#   api_port: 6443
+#   health_port: 8081
+#   timeout: 5
+#   strict: false               # true = 재설치 시나리오 (연결 실패 → ERROR)
+
+# Phase 0, 1: Nexus APT 미러 접근성 + 필수 패키지 존재 확인.
+# url 은 group_vars 의 ubuntu_repo (또는 http_server) 에서 자동 추출됩니다.
+# apt_mirror:
+#   required_packages: [haproxy, keepalived, socat, curl]
+#   timeout: 10
+
+# Phase 1~6: SSH 기반 노드 사전 점검 (OS / 디스크 / 포트 / 커널 모듈 / BPF / Python3).
+# 이 섹션이 없으면 node_preflight 체크는 자동 skip 됩니다.
+# CI 환경이나 노드 접근 불가 시에는 주석 처리하세요.
+# node_preflight:
+#   ssh_user: ubuntu             # 생략 시 inventory ansible_user 자동 추출
+#   ssh_key: /path/to/key.pem   # 생략 시 inventory ansible_ssh_private_key_file 자동 추출
+#   ssh_port: 22
+#   timeout: 15
+#   concurrency: 5              # 병렬 SSH 접속 수
+#   budget_seconds: 120
+#   disk_min_gb:
+#     /var/lib: 20
+#     /etc: 1
+#     /tmp: 5
+#   required_ports_free: [6443, 2379, 2380, 10250, 10255, 10257, 10259]
+#   required_kernel_modules: [br_netfilter, ip_vs, ip_vs_rr, ip_vs_wrr, ip_vs_sh, overlay]
+#   bpf_check: true             # Cilium 사용 시 커널 5.4+ / /sys/fs/bpf 확인
+#   # CPU / 메모리 기준은 기본값 사용 (control-plane 2core/2GB, worker 1core/1GB)
+#   # NTP 오차 허용 기준: 0.5s 경고, 2.0s 에러 (etcd 기준값)
+#   # DNS 체크: 각 노드가 자신과 피어 노드 hostname 을 해석할 수 있는지 확인
+
+# Phase 7, 9: Nexus Helm 저장소 접근성 + 필수 차트 존재 확인.
+# url 은 group_vars 의 helm_repo_url 에서, 차트 목록은 viola_helm/tasks/main.yml 에서 자동 추출됩니다.
+# helm_charts:
+#   timeout: 10
+#   budget_seconds: 60
+#   # charts:                    # 생략 시 tasks/main.yml + Cilium 자동 탐지
+#   #   - istio-base
+#   #   - istiod
+#   #   - viola-biz-monitoring
+#   #   - istio-gateway
+#   #   - kiali
+#   #   - fluxcd
+#   #   - velero
+#   #   - vpa
+#   #   - cilium
+
+# Phase 9: MinIO 연결성, 인증, 버킷 존재 확인.
+# url / 크리덴셜은 group_vars 또는 명시 설정 중 우선 적용됩니다.
+# minio_url / minio_accessKey / minio_secretKey 가 runtime-provided 변수라면
+# 아래에 직접 값을 지정하세요.
+# minio:
+#   url: http://10.x.x.x:9000
+#   access_key: minioadmin
+#   secret_key: minioadmin
+#   insecure: false
+#   timeout: 10
+
+# Phase 10: Velero / 완료 콜백을 받는 Viola API 엔드포인트 헬스 체크.
+# url 은 group_vars 의 viola_api_service_host 에서 자동 추출됩니다.
+# 신규 설치 전에는 서비스가 없어 WARN 으로 처리됩니다.
+# strict: true 시 연결 실패가 ERROR 로 올라갑니다 (재설치 시 권장).
+# viola_api:
+#   health_path: /actuator/health
+#   timeout: 10
+#   strict: false

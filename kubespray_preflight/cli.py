@@ -29,7 +29,11 @@ console = Console()
 
 SEVERITY_LEVELS = {s.value: s for s in Severity}
 
-CONFIG_TOP_KEYS = {"kubespray", "offline", "upstream", "ssh_targets", "viola_helm"}
+CONFIG_TOP_KEYS = {
+    "kubespray", "offline", "upstream", "ssh_targets", "viola_helm",
+    # 런타임 인프라 체크 섹션
+    "apt_mirror", "helm_charts", "minio", "viola_api", "haproxy_network", "node_preflight",
+}
 KUBESPRAY_KEYS = {"inventory"}
 OFFLINE_KEYS = {"registry", "files_mirror"}
 REGISTRY_KEYS = {
@@ -42,6 +46,17 @@ FILES_KEYS = {
 }
 UPSTREAM_KEYS = {"ref", "remote"}
 VIOLA_HELM_KEYS = {"packaging_root", "required_runtime_vars", "runtime_provided"}
+APT_MIRROR_KEYS = {"url", "username", "password", "insecure", "timeout", "required_packages"}
+HELM_CHARTS_KEYS = {"url", "username", "password", "insecure", "timeout", "budget_seconds", "charts"}
+MINIO_KEYS = {"url", "access_key", "secret_key", "insecure", "timeout"}
+VIOLA_API_KEYS = {"url", "health_path", "timeout", "insecure", "strict"}
+HAPROXY_NETWORK_KEYS = {"vip", "api_port", "health_port", "timeout", "backends", "strict"}
+NODE_PREFLIGHT_KEYS = {
+    "ssh_user", "ssh_key", "ssh_password", "ssh_port", "timeout",
+    "concurrency", "budget_seconds",
+    "disk_min_gb", "required_ports_free", "required_kernel_modules",
+    "bpf_check", "python3_check",
+}
 
 
 def _load_yaml(path: Path) -> dict:
@@ -72,6 +87,12 @@ def _check_config_typos(cfg: dict) -> list[str]:
     check("offline.files_mirror", FILES_KEYS, off.get("files_mirror") or {})
     check("upstream", UPSTREAM_KEYS, cfg.get("upstream") or {})
     check("viola_helm", VIOLA_HELM_KEYS, cfg.get("viola_helm") or {})
+    check("apt_mirror", APT_MIRROR_KEYS, cfg.get("apt_mirror") or {})
+    check("helm_charts", HELM_CHARTS_KEYS, cfg.get("helm_charts") or {})
+    check("minio", MINIO_KEYS, cfg.get("minio") or {})
+    check("viola_api", VIOLA_API_KEYS, cfg.get("viola_api") or {})
+    check("haproxy_network", HAPROXY_NETWORK_KEYS, cfg.get("haproxy_network") or {})
+    check("node_preflight", NODE_PREFLIGHT_KEYS, cfg.get("node_preflight") or {})
 
     return issues
 
@@ -199,6 +220,13 @@ def diagnose(
         "upstream": cfg.get("upstream"),
         "ssh_targets": cfg.get("ssh_targets") or [],
         "viola_helm": cfg.get("viola_helm") or {},
+        # 런타임 인프라 체크 섹션
+        "apt_mirror": cfg.get("apt_mirror") or {},
+        "helm_charts": cfg.get("helm_charts") or {},
+        "minio": cfg.get("minio") or {},
+        "viola_api": cfg.get("viola_api") or {},
+        "haproxy_network": cfg.get("haproxy_network") or {},
+        "node_preflight": cfg.get("node_preflight") or {},
     }
 
     selected = checks.available_checks()
