@@ -162,9 +162,9 @@ OpenStack 인프라가 이미 뜬 상태에서 로컬 맥으로 진단하는 방
 로컬과 인프라 간 네트워크가 통하면 됩니다 (VPN 또는 동일 네트워크).
 
 ```bash
-# 1) viola-packaging 레포에서 설정 파일 복사
-cd /path/to/viola-packaging
-cp kspf-local.yaml.example kspf-local.yaml
+# 1) kubespray-preflight 예제 파일을 viola-packaging 레포로 복사 (커밋하지 말 것)
+cp /path/to/kubespray-preflight/examples/viola-packaging-local.yaml \
+   /path/to/viola-packaging/kspf-local.yaml
 ```
 
 `kspf-local.yaml` 을 열어 아래 항목을 실제 환경 값으로 채웁니다:

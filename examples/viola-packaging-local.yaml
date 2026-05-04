@@ -1,0 +1,88 @@
+# kubespray-preflight 환경 프리체크 설정 — viola-packaging 로컬 진단 전용
+#
+# 용도: OpenStack 인프라가 이미 생성된 상태에서 로컬 맥으로 환경을 사전 점검.
+#       로컬과 대상 인프라 간 네트워크가 통하는 상태에서 사용 (VPN 등).
+#
+# 사용법:
+#   1) 이 파일을 viola-packaging 레포 루트로 복사 (커밋하지 말 것)
+#      cp examples/viola-packaging-local.yaml /path/to/viola-packaging/kspf-local.yaml
+#
+#   2) <...> 로 표시된 값을 실제 환경에 맞게 채운다
+#
+#   3) group_vars/inventory.ini 의 노드 IP 를 대상 OpenStack VM IP 로 업데이트
+#
+#   4) 진단 실행
+#      kspf diagnose /path/to/viola-packaging/kubespray/2.29.0/999_kubespray \
+#          --config kspf-local.yaml \
+#          --md-out /tmp/preflight-report.md
+#
+# ※ 실제 IP / 크리덴셜이 포함되므로 절대 커밋하지 마세요.
+#   viola-packaging .gitignore 에 kspf-local.yaml 을 추가해 두길 권장합니다.
+
+kubespray:
+  inventory: inventory/local
+  # group_vars/inventory.ini 에서 실제 노드 IP 를 자동으로 읽습니다.
+  # 진단 전에 해당 파일의 노드 IP 를 대상 환경으로 업데이트하세요.
+
+viola_helm:
+  # harbor_url, minio_*, stack_name 등은 Ansible 실행 시 --extra-vars 로 주입되므로
+  # 정적 분석에서 "미정의 오류"를 내지 않도록 선언합니다.
+  runtime_provided:
+    - harbor_url
+    - minio_url
+    - minio_accessKey
+    - minio_secretKey
+    - stack_name
+    - cilium_helm_repo_url
+
+# ── Phase 0: HAProxy VIP / control-plane TCP 연결 확인 ──────────────────────
+haproxy_network:
+  vip: <VIP_IP>        # 예: 10.255.42.100
+  api_port: 6443
+  health_port: 8081
+  timeout: 5
+  strict: false        # true 로 설정하면 연결 실패 시 WARN → ERROR
+
+# ── Phase 0·1: Nexus APT 미러 패키지 존재 확인 ──────────────────────────────
+# URL 은 group_vars/all/offline.yml 의 ubuntu_repo 에서 자동 추출됩니다.
+apt_mirror:
+  timeout: 10
+
+# ── Phase 1~6: SSH 기반 노드 사전 점검 ───────────────────────────────────────
+# 노드 IP 는 group_vars/inventory.ini 에서 자동 추출됩니다.
+node_preflight:
+  ssh_user: ubuntu
+  ssh_key: <SSH_KEY_PATH>   # 예: /Users/ymk/.ssh/openstack-key.pem
+  ssh_port: 22
+  timeout: 15
+  concurrency: 3
+  budget_seconds: 120
+  disk_min_gb:
+    /var/lib: 20
+    /etc: 1
+    /tmp: 5
+  required_ports_free: [6443, 2379, 2380, 10250, 10257, 10259]
+
+# ── Phase 7·9: Nexus Helm 차트 존재 확인 ─────────────────────────────────────
+# URL 은 group_vars/all/offline.yml 의 helm_repo_url 에서 자동 추출됩니다.
+# 차트 목록은 viola_helm/tasks/main.yml 에서 자동 추출됩니다.
+helm_charts:
+  timeout: 10
+  budget_seconds: 60
+
+# ── Phase 9: MinIO 연결·인증·버킷 확인 ───────────────────────────────────────
+minio:
+  url: <MINIO_URL>              # 예: http://10.255.42.50:9000
+  access_key: <MINIO_ACCESSKEY>
+  secret_key: <MINIO_SECRETKEY>
+  insecure: false
+  timeout: 10
+
+# ── Phase 10: Viola API 콜백 엔드포인트 헬스 체크 ────────────────────────────
+# URL 은 group_vars 의 viola_api_service_host 에서 자동 추출됩니다.
+# group_vars 에 없을 경우 아래 url 에 직접 지정하세요.
+viola_api:
+  # url: http://<VIOLA_API_HOST>
+  health_path: /actuator/health
+  timeout: 10
+  strict: false    # 신규 설치 전에는 서비스가 없을 수 있으므로 false 권장
