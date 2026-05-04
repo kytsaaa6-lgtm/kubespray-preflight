@@ -156,6 +156,51 @@ kspf diagnose /path/to/kubespray --config config.yaml --only inventory,offline_i
 배포합니다. 이 도구는 그 패치된 트리를 **실제 설치 없이** 검증하는 데
 최적화돼 있습니다.
 
+### 환경 프리체크 (로컬 — 인프라 생성 후)
+
+OpenStack 인프라가 이미 뜬 상태에서 로컬 맥으로 진단하는 방법입니다.
+로컬과 인프라 간 네트워크가 통하면 됩니다 (VPN 또는 동일 네트워크).
+
+```bash
+# 1) viola-packaging 레포에서 설정 파일 복사
+cd /path/to/viola-packaging
+cp kspf-local.yaml.example kspf-local.yaml
+```
+
+`kspf-local.yaml` 을 열어 아래 항목을 실제 환경 값으로 채웁니다:
+
+| 항목 | 설명 |
+|---|---|
+| `haproxy_network.vip` | HAProxy VIP (e.g. `10.255.42.100`) |
+| `node_preflight.ssh_key` | OpenStack VM 접속용 SSH 키 경로 |
+| `minio.url / access_key / secret_key` | MinIO 접속 정보 |
+| `group_vars/inventory.ini` 노드 IP | 대상 OpenStack 노드 IP 로 업데이트 |
+
+```bash
+# 2) 진단 실행
+kspf diagnose kubespray/2.29.0/999_kubespray \
+    --config kspf-local.yaml \
+    --md-out /tmp/preflight-report.md
+
+# 개별 체크만 실행 (빠른 확인)
+kspf diagnose kubespray/2.29.0/999_kubespray \
+    --config kspf-local.yaml \
+    --only node_preflight          # 노드 SSH 점검만
+    
+kspf diagnose kubespray/2.29.0/999_kubespray \
+    --config kspf-local.yaml \
+    --only haproxy_network,minio,helm_charts,apt_mirror   # 인프라 체크만
+```
+
+> **참고**: `apt_mirror` 와 `helm_charts` 체크는 `group_vars/all/offline.yml` 의
+> `ubuntu_repo` / `helm_repo_url` 에서 URL 을 자동 추출합니다. 별도 설정 불필요.
+
+> **참고**: `kspf-local.yaml` 은 `.gitignore` 에 등록되어 실수로 커밋되지 않습니다.
+
+### 자동화 / CI (코드 품질 체크만)
+
+인프라 없이 코드 변경 검증만 할 때는 예제 설정을 그대로 사용합니다:
+
 ```bash
 cp examples/viola-packaging.yaml kspf-viola.yaml
 # 필요한 섹션 주석 해제 + 값 설정

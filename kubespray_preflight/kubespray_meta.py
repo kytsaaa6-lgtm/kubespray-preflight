@@ -233,8 +233,11 @@ def _parse_yaml_inventory(path: Path) -> tuple[dict[str, HostEntry], dict[str, l
 def parse_inventory(path: Path) -> tuple[dict[str, HostEntry], dict[str, list[str]]]:
     if path.is_dir():
         # Find inventory.ini / inventory.yaml / hosts / hosts.yaml
+        # Also check group_vars/inventory.ini — some projects (e.g. viola-packaging)
+        # place the real inventory there alongside the kubespray-default hosts.ini stub.
         candidates = [
             path / "inventory.ini",
+            path / "group_vars" / "inventory.ini",
             path / "hosts.ini",
             path / "hosts",
             path / "inventory.yaml",
