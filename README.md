@@ -258,6 +258,23 @@ kspf --version
        → 통과 시 실 배포
 ```
 
+## 개발 / 테스트
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+
+pytest                      # 73개 테스트 (커버리지 --cov=kubespray_preflight)
+pip install ruff
+ruff check kubespray_preflight tests
+ruff format --check kubespray_preflight tests
+```
+
+GitHub Actions(`.github/workflows/ci.yml`)가 push/PR 마다 Python 3.9~3.12 매트릭스로
+`pytest --cov` 를 돌리고, 별도 lint 잡이 `ruff check` + `ruff format --check` 를 검증합니다.
+외부 인프라(레지스트리·미러·SSH·git)가 없는 CI 환경에서는 해당 체크들이 자동으로 skip 되므로,
+테스트는 네트워크 없이 결정론적으로 통과합니다.
+
 ## 한계
 
 * `variables` 체크는 휴리스틱입니다. role include / dynamic vars_files / 복잡한 Jinja 표현은 100% 다루지 못합니다.
