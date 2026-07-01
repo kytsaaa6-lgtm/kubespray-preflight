@@ -98,8 +98,13 @@ def run(ctx: dict) -> CheckResult:
             targets.append((f"node_name:{h.name}", h.name))
 
         for k in (
-            "apiserver_vip", "haproxy_vip", "vip_address", "kube_apiserver_vip",
-            "kube_vip_address", "kube_vip_lb_ip", "control_plane_vip",
+            "apiserver_vip",
+            "haproxy_vip",
+            "vip_address",
+            "kube_apiserver_vip",
+            "kube_vip_address",
+            "kube_vip_lb_ip",
+            "control_plane_vip",
             "apiserver_loadbalancer_domain_name",
         ):
             v = merged.get(k)
@@ -137,7 +142,9 @@ def run(ctx: dict) -> CheckResult:
         for label, t in missing:
             sev = (
                 Severity.ERROR
-                if label.startswith(("node_", "apiserver_", "kube_vip", "haproxy_vip", "vip_", "loadbalancer_"))
+                if label.startswith(
+                    ("node_", "apiserver_", "kube_vip", "haproxy_vip", "vip_", "loadbalancer_")
+                )
                 else Severity.WARN
             )
             result.findings.append(

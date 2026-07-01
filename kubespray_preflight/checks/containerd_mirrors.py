@@ -83,7 +83,9 @@ def run(ctx: dict) -> CheckResult:
     tree: KubesprayTree = ctx["tree"]
     with timed("containerd_mirrors") as result:
         merged = tree.all_vars()
-        cm = str(merged.get("container_manager") or merged.get("etcd_deployment_type") or "containerd")
+        cm = str(
+            merged.get("container_manager") or merged.get("etcd_deployment_type") or "containerd"
+        )
 
         if cm not in ("containerd", "crio", "cri-o"):
             result.findings.append(

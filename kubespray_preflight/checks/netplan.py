@@ -251,7 +251,9 @@ def _is_ip(s: str) -> bool:
 
 def run(ctx: dict) -> CheckResult:
     tree: KubesprayTree = ctx["tree"]
-    templates = _find_netplan_templates(tree.root / "roles") + _find_netplan_templates(tree.root / "playbooks")
+    templates = _find_netplan_templates(tree.root / "roles") + _find_netplan_templates(
+        tree.root / "playbooks"
+    )
 
     if not templates:
         return skipped("netplan", "netplan 템플릿이 없는 것으로 보임 (roles/, playbooks/ 스캔)")

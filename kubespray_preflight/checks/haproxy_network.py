@@ -47,7 +47,9 @@ def run(ctx: dict) -> CheckResult:
 
         if not vip:
             result.skipped = True
-            result.skip_reason = "haproxy VIP 미설정 (haproxy 그룹 없음 + haproxy_network.vip 미지정)"
+            result.skip_reason = (
+                "haproxy VIP 미설정 (haproxy 그룹 없음 + haproxy_network.vip 미지정)"
+            )
             result.findings.append(
                 Finding(
                     check="haproxy_network",

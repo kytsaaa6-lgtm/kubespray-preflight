@@ -9,7 +9,7 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
-from .models import PreflightReport, SEVERITY_ORDER, Severity
+from .models import SEVERITY_ORDER, PreflightReport, Severity
 
 SEVERITY_STYLE = {
     Severity.OK: "green",
@@ -20,7 +20,9 @@ SEVERITY_STYLE = {
 }
 
 
-def render_console(report: PreflightReport, console: Console | None = None, quiet: bool = False) -> None:
+def render_console(
+    report: PreflightReport, console: Console | None = None, quiet: bool = False
+) -> None:
     console = console or Console()
     threshold = SEVERITY_ORDER[Severity.WARN] if quiet else -1
 
@@ -82,7 +84,7 @@ def write_json(report: PreflightReport, path: Path) -> None:
 
 
 def write_markdown(report: PreflightReport, path: Path) -> None:
-    lines: list[str] = [f"# kubespray-preflight report", ""]
+    lines: list[str] = ["# kubespray-preflight report", ""]
     lines.append(f"- kubespray: `{report.kubespray_path}`")
     lines.append(f"- started: {report.started_at.isoformat()}")
     if report.finished_at:
@@ -93,7 +95,9 @@ def write_markdown(report: PreflightReport, path: Path) -> None:
     lines.append("|---|---|---:|---:|---|")
     for r in report.results:
         status = "skipped" if r.skipped else ("error" if r.error else "ok")
-        lines.append(f"| {r.name} | {r.worst_severity.value} | {len(r.findings)} | {r.duration_ms} | {status} |")
+        lines.append(
+            f"| {r.name} | {r.worst_severity.value} | {len(r.findings)} | {r.duration_ms} | {status} |"
+        )
     lines.append("")
     for r in report.results:
         if not r.findings and not r.error:

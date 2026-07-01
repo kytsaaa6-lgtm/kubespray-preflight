@@ -72,12 +72,16 @@ def run(ctx: dict) -> CheckResult:
                         suggestion="kubelet_cgroup_driver=systemd 로 맞춰야 OOM/throttling 이상이 안 생깁니다.",
                     )
                 )
-            if (not wants_systemd) and kubelet_cgroup == "systemd" and cm in ("containerd", "crio", "cri-o"):
+            if (
+                (not wants_systemd)
+                and kubelet_cgroup == "systemd"
+                and cm in ("containerd", "crio", "cri-o")
+            ):
                 result.findings.append(
                     Finding(
                         check="runtime",
                         severity=Severity.WARN,
-                        title=f"kubelet 은 systemd cgroup 인데 런타임의 systemd cgroup 플래그가 꺼져 있음",
+                        title="kubelet 은 systemd cgroup 인데 런타임의 systemd cgroup 플래그가 꺼져 있음",
                         suggestion="둘 다 systemd 로 맞추는 것이 권장됩니다.",
                     )
                 )

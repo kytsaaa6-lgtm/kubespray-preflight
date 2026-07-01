@@ -25,7 +25,7 @@ def test_node_ip_inside_service_cidr(kspray_root: Path) -> None:
     gv.write_text(
         "kube_version: v1.29.5\n"
         "container_manager: containerd\n"
-        "kube_service_addresses: 10.0.1.0/24\n"   # 노드 IPs 가 이 안에 있음
+        "kube_service_addresses: 10.0.1.0/24\n"  # 노드 IPs 가 이 안에 있음
         "kube_pods_subnet: 10.244.0.0/16\n"
     )
     findings = _run(kspray_root)

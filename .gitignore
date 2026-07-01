@@ -9,6 +9,14 @@ venv/
 build/
 dist/
 
+# 테스트/린트 캐시 및 커버리지 산출물
+.coverage
+.coverage.*
+htmlcov/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
 # preflight 산출물
 report.json
 report.md

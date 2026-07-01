@@ -35,7 +35,9 @@ def test_underscore_defaults_with_nested_main(tmp_path: Path) -> None:
     )
 
     tree = kubespray_meta.load_tree(root, Path("inventory/local"))
-    assert tree.defaults.get("kube_version") == 1.32 or tree.defaults.get("kube_version") == "1.32.9"
+    assert (
+        tree.defaults.get("kube_version") == 1.32 or tree.defaults.get("kube_version") == "1.32.9"
+    )
     assert "etcd_version" in tree.defaults
 
 

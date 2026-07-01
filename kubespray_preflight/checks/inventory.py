@@ -68,7 +68,9 @@ def run(ctx: dict) -> CheckResult:
                 )
             )
 
-        cp = set(tree.groups.get("kube_control_plane", [])) | set(tree.groups.get("kube-master", []))
+        cp = set(tree.groups.get("kube_control_plane", [])) | set(
+            tree.groups.get("kube-master", [])
+        )
         wk = set(tree.groups.get("kube_node", []))
         etcd = set(tree.groups.get("etcd", []))
 

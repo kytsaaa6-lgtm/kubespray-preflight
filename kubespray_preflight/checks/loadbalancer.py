@@ -96,7 +96,9 @@ def _detect_modes(merged: dict, tree: KubesprayTree) -> dict[str, Any]:
         "external_lb": merged.get("loadbalancer_apiserver"),
         "lb_domain": merged.get("apiserver_loadbalancer_domain_name"),
         "kube_vip": any(k for k in merged if k.startswith("kube_vip_")),
-        "kube_vip_enable": bool(merged.get("kube_vip_enabled") or merged.get("kube_vip_arp_enable")),
+        "kube_vip_enable": bool(
+            merged.get("kube_vip_enabled") or merged.get("kube_vip_arp_enable")
+        ),
         "vip_vars": {v: merged[v] for v in VIP_VAR_NAMES if v in merged},
         "keepalived_vars": {k: merged[k] for k in merged if KEEPALIVED_VAR_HINT.match(k)},
         "kube_apiserver_port": merged.get("kube_apiserver_port", 6443),
@@ -253,7 +255,11 @@ def run(ctx: dict) -> CheckResult:
                 )
 
         # HAProxy backend 일관성: kube_control_plane 멤버와 비교
-        cp = list(dict.fromkeys(tree.groups.get("kube_control_plane") or tree.groups.get("kube-master") or []))
+        cp = list(
+            dict.fromkeys(
+                tree.groups.get("kube_control_plane") or tree.groups.get("kube-master") or []
+            )
+        )
         if (modes["localhost_lb"] and modes["localhost_lb_type"] == "haproxy") or modes["uses_vip"]:
             if not cp:
                 result.findings.append(

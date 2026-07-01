@@ -206,9 +206,7 @@ def _check_ports(
     ssh: SSHSession, name: str, host: str, ports: list[int], timeout: int
 ) -> list[Finding]:
     findings: list[Finding] = []
-    rc, out, _ = ssh.run(
-        "ss -tlnp 2>/dev/null || netstat -tlnp 2>/dev/null", timeout=timeout
-    )
+    rc, out, _ = ssh.run("ss -tlnp 2>/dev/null || netstat -tlnp 2>/dev/null", timeout=timeout)
     if rc != 0 or not out.strip():
         return findings
 
@@ -398,9 +396,7 @@ def _check_resources(
             pass
 
     # 메모리 (MemTotal kB → MB)
-    rc, out, _ = ssh.run(
-        "grep MemTotal /proc/meminfo | awk '{print $2}'", timeout=timeout
-    )
+    rc, out, _ = ssh.run("grep MemTotal /proc/meminfo | awk '{print $2}'", timeout=timeout)
     if rc == 0:
         try:
             mem_kb = int(out.strip())
@@ -500,7 +496,9 @@ def _check_ntp(ssh: SSHSession, name: str, host: str, timeout: int) -> list[Find
         return findings
 
     # timedatectl 폴백
-    rc2, out2, _ = ssh.run("timedatectl show 2>/dev/null || timedatectl 2>/dev/null", timeout=timeout)
+    rc2, out2, _ = ssh.run(
+        "timedatectl show 2>/dev/null || timedatectl 2>/dev/null", timeout=timeout
+    )
     if rc2 == 0 and out2.strip():
         synced = (
             "synchronized=yes" in out2.lower()
@@ -607,9 +605,7 @@ def _check_dns(
             continue
         # IP 가 있으면 IP 로 ping, 없으면 이름으로 getent
         target = peer_ip if peer_ip else peer_name
-        rc3, out3, _ = ssh.run(
-            f"getent hosts {target} 2>/dev/null | head -1", timeout=timeout
-        )
+        rc3, out3, _ = ssh.run(f"getent hosts {target} 2>/dev/null | head -1", timeout=timeout)
         if rc3 == 0 and out3.strip():
             findings.append(
                 Finding(
@@ -663,7 +659,9 @@ def _probe_node(
             findings += _check_os(ssh, target.name, target.host, cmd_timeout)
             findings += _check_resources(ssh, target.name, target.host, target.groups, cmd_timeout)
             findings += _check_ntp(ssh, target.name, target.host, cmd_timeout)
-            findings += _check_dns(ssh, target.name, target.host, peer_names, peer_hosts, cmd_timeout)
+            findings += _check_dns(
+                ssh, target.name, target.host, peer_names, peer_hosts, cmd_timeout
+            )
             findings += _check_disk(ssh, target.name, target.host, disk_min, cmd_timeout)
             findings += _check_ports(ssh, target.name, target.host, ports, cmd_timeout)
             findings += _check_kernel_modules(ssh, target.name, target.host, modules, cmd_timeout)
@@ -727,9 +725,7 @@ def run(ctx: dict) -> CheckResult:
                 check="node_preflight",
                 severity=Severity.INFO,
                 title=f"노드 사전 점검 대상: {len(targets)}개",
-                detail=", ".join(
-                    f"{t.name}({t.host})[{','.join(t.groups)}]" for t in targets
-                ),
+                detail=", ".join(f"{t.name}({t.host})[{','.join(t.groups)}]" for t in targets),
             )
         )
 

@@ -24,17 +24,44 @@ from ._util import timed
 
 JINJA = re.compile(r"\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)")
 LOOP_VARS = {
-    "item", "ansible_facts", "ansible_play_hosts", "ansible_play_batch",
-    "groups", "hostvars", "inventory_hostname", "inventory_hostname_short",
-    "play_hosts", "ansible_user", "ansible_host", "ansible_port",
-    "ansible_distribution", "ansible_distribution_version",
-    "ansible_distribution_major_version", "ansible_distribution_release",
-    "ansible_os_family", "ansible_architecture", "ansible_default_ipv4",
-    "ansible_default_ipv6", "ansible_kernel", "ansible_hostname",
-    "ansible_fqdn", "ansible_pkg_mgr", "ansible_machine",
-    "true", "false", "none", "loop", "lookup", "lookup_vars",
-    "playbook_dir", "role_path", "role_name", "role_names",
-    "ansible_loop", "ansible_index", "ansible_search_path",
+    "item",
+    "ansible_facts",
+    "ansible_play_hosts",
+    "ansible_play_batch",
+    "groups",
+    "hostvars",
+    "inventory_hostname",
+    "inventory_hostname_short",
+    "play_hosts",
+    "ansible_user",
+    "ansible_host",
+    "ansible_port",
+    "ansible_distribution",
+    "ansible_distribution_version",
+    "ansible_distribution_major_version",
+    "ansible_distribution_release",
+    "ansible_os_family",
+    "ansible_architecture",
+    "ansible_default_ipv4",
+    "ansible_default_ipv6",
+    "ansible_kernel",
+    "ansible_hostname",
+    "ansible_fqdn",
+    "ansible_pkg_mgr",
+    "ansible_machine",
+    "true",
+    "false",
+    "none",
+    "loop",
+    "lookup",
+    "lookup_vars",
+    "playbook_dir",
+    "role_path",
+    "role_name",
+    "role_names",
+    "ansible_loop",
+    "ansible_index",
+    "ansible_search_path",
 }
 
 
@@ -137,7 +164,9 @@ def run(ctx: dict) -> CheckResult:
         scan_dirs: list[Path] = []
         if roles_dir.exists():
             scan_dirs.append(roles_dir)
-        scan_dirs.extend(p for p in [playbooks_dir / "playbooks", playbooks_dir / "playbook"] if p.exists())
+        scan_dirs.extend(
+            p for p in [playbooks_dir / "playbooks", playbooks_dir / "playbook"] if p.exists()
+        )
 
         scanned = 0
         for sd in scan_dirs:
@@ -181,7 +210,12 @@ def run(ctx: dict) -> CheckResult:
 
         for var, files in sorted(undefined.items()):
             sev = Severity.WARN
-            if var.endswith("_image_repo") or var.endswith("_image_tag") or var.endswith("_version") or var.endswith("_url"):
+            if (
+                var.endswith("_image_repo")
+                or var.endswith("_image_tag")
+                or var.endswith("_version")
+                or var.endswith("_url")
+            ):
                 sev = Severity.ERROR
             result.findings.append(
                 Finding(

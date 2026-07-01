@@ -72,8 +72,7 @@ def run(ctx: dict) -> CheckResult:
                 severity=Severity.INFO,
                 title="감지된 CIDR",
                 detail=(
-                    f"service: {[str(n) for n in svc_nets]}\n"
-                    f"pod    : {[str(n) for n in pod_nets]}"
+                    f"service: {[str(n) for n in svc_nets]}\npod    : {[str(n) for n in pod_nets]}"
                 ),
             )
         )
@@ -108,8 +107,13 @@ def run(ctx: dict) -> CheckResult:
 
         # VIP / external LB address 가 cluster CIDR 와 겹침
         vip_keys = (
-            "apiserver_vip", "haproxy_vip", "vip_address", "kube_apiserver_vip",
-            "kube_vip_address", "kube_vip_lb_ip", "control_plane_vip",
+            "apiserver_vip",
+            "haproxy_vip",
+            "vip_address",
+            "kube_apiserver_vip",
+            "kube_vip_address",
+            "kube_vip_lb_ip",
+            "control_plane_vip",
         )
         candidates = [(k, _addr(merged.get(k))) for k in vip_keys]
         ext = merged.get("loadbalancer_apiserver")

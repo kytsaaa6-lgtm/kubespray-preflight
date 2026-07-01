@@ -165,9 +165,7 @@ def run(ctx: dict) -> CheckResult:
             list_url = url.rstrip("/") + "/"
             try:
                 headers = _aws_sigv4_headers(list_url, access_key, secret_key)
-                resp = requests.get(
-                    list_url, headers=headers, timeout=timeout, verify=not insecure
-                )
+                resp = requests.get(list_url, headers=headers, timeout=timeout, verify=not insecure)
                 if resp.status_code == 200:
                     result.findings.append(
                         Finding(

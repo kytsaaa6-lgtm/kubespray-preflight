@@ -440,9 +440,7 @@ _DEFAULT_STR = re.compile(
     r"^([a-zA-Z_][a-zA-Z0-9_]*)\s*\|\s*default\s*\(\s*(?:'([^']*)'|\"([^\"]*)\"|([a-zA-Z_][a-zA-Z0-9_]*)|(true|false|True|False)|(-?[0-9]+(?:\.[0-9]+)?))\s*\)$"
 )
 _CONCAT = re.compile(r"^(.+?)\s*~\s*(.+)$")
-_SIMPLE_FILTER = re.compile(
-    r"^([a-zA-Z_][a-zA-Z0-9_]*)\s*\|(?:\s*[a-zA-Z_][a-zA-Z0-9_]*)+$"
-)
+_SIMPLE_FILTER = re.compile(r"^([a-zA-Z_][a-zA-Z0-9_]*)\s*\|(?:\s*[a-zA-Z_][a-zA-Z0-9_]*)+$")
 
 
 def _resolve_expr(expr: str, ctx: dict[str, Any], depth: int) -> str | None:
@@ -488,9 +486,7 @@ def _resolve_expr(expr: str, ctx: dict[str, Any], depth: int) -> str | None:
         right_expr = m2.group(2).strip()
 
         def _as_literal(e: str) -> str | None:
-            if (e.startswith("'") and e.endswith("'")) or (
-                e.startswith('"') and e.endswith('"')
-            ):
+            if (e.startswith("'") and e.endswith("'")) or (e.startswith('"') and e.endswith('"')):
                 return e[1:-1]
             return None
 
@@ -545,8 +541,12 @@ def collect_image_refs(tree: KubesprayTree) -> list[dict[str, str]]:
     ctx = tree.all_vars()
     out: list[dict[str, str]] = []
 
-    repo_vars = {k: v for k, v in ctx.items() if k.endswith("_image_repo") and isinstance(v, (str, int))}
-    tag_vars = {k: v for k, v in ctx.items() if k.endswith("_image_tag") and isinstance(v, (str, int))}
+    repo_vars = {
+        k: v for k, v in ctx.items() if k.endswith("_image_repo") and isinstance(v, (str, int))
+    }
+    tag_vars = {
+        k: v for k, v in ctx.items() if k.endswith("_image_tag") and isinstance(v, (str, int))
+    }
 
     for repo_var, repo_val in repo_vars.items():
         prefix = repo_var.rsplit("_image_repo", 1)[0]

@@ -167,11 +167,17 @@ def test_render_copy_drift_detected(tmp_path: Path) -> None:
     root = _make_viola_tree(tmp_path)
     tasks_file = root / "roles/kubernetes-apps/viola_helm/tasks/main.yml"
     text = tasks_file.read_text()
-    text = text.replace("- values-kiali.yaml\n\n- name: Install Istiod", "- name: Install Istiod", 1)
+    text = text.replace(
+        "- values-kiali.yaml\n\n- name: Install Istiod", "- name: Install Istiod", 1
+    )
     tasks_file.write_text(text)
     cfg = {
         "runtime_provided": [
-            "harbor_url", "minio_url", "minio_accessKey", "minio_secretKey", "stack_name",
+            "harbor_url",
+            "minio_url",
+            "minio_accessKey",
+            "minio_secretKey",
+            "stack_name",
         ],
     }
     result = _run(root, cfg)
@@ -189,7 +195,11 @@ def test_chart_ref_missing_in_helm_dir(tmp_path: Path) -> None:
     tasks_file.write_text(text)
     cfg = {
         "runtime_provided": [
-            "harbor_url", "minio_url", "minio_accessKey", "minio_secretKey", "stack_name",
+            "harbor_url",
+            "minio_url",
+            "minio_accessKey",
+            "minio_secretKey",
+            "stack_name",
         ],
     }
     result = _run(root, cfg)
@@ -210,7 +220,11 @@ def test_template_file_missing(tmp_path: Path) -> None:
     (root / "roles/kubernetes-apps/viola_helm/templates/values-kiali.yaml.j2").unlink()
     cfg = {
         "runtime_provided": [
-            "harbor_url", "minio_url", "minio_accessKey", "minio_secretKey", "stack_name",
+            "harbor_url",
+            "minio_url",
+            "minio_accessKey",
+            "minio_secretKey",
+            "stack_name",
         ],
     }
     result = _run(root, cfg)
@@ -224,7 +238,11 @@ def test_role_not_wired_into_cluster_yml(tmp_path: Path) -> None:
     pb.write_text("---\n- name: empty\n  hosts: localhost\n")
     cfg = {
         "runtime_provided": [
-            "harbor_url", "minio_url", "minio_accessKey", "minio_secretKey", "stack_name",
+            "harbor_url",
+            "minio_url",
+            "minio_accessKey",
+            "minio_secretKey",
+            "stack_name",
         ],
     }
     result = _run(root, cfg)

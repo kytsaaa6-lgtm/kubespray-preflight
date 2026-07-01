@@ -110,7 +110,9 @@ def _detect_packaging_root(kubespray_root: Path) -> Path | None:
     cur = kubespray_root.resolve()
     for _ in range(6):  # don't climb forever
         helm_dir = cur / "helm"
-        if helm_dir.is_dir() and any((p / "Chart.yaml").exists() for p in helm_dir.iterdir() if p.is_dir()):
+        if helm_dir.is_dir() and any(
+            (p / "Chart.yaml").exists() for p in helm_dir.iterdir() if p.is_dir()
+        ):
             return cur
         if cur.parent == cur:
             break
@@ -191,10 +193,12 @@ def run(ctx: dict) -> CheckResult:
                     chart_ref = spec.get("chart_ref")
                     values_files = spec.get("values_files") or []
                     if isinstance(chart_ref, str) and isinstance(values_files, list):
-                        helm_chart_refs.append((
-                            chart_ref,
-                            [v for v in values_files if isinstance(v, str)],
-                        ))
+                        helm_chart_refs.append(
+                            (
+                                chart_ref,
+                                [v for v in values_files if isinstance(v, str)],
+                            )
+                        )
 
         # Build the canonical chart-ref list from the YAML-parsed tasks
         # (so that commented-out tasks are properly ignored). Fall back to a

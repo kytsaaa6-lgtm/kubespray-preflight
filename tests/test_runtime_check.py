@@ -53,8 +53,7 @@ def test_cgroup_mismatch(kspray_root: Path) -> None:
 def test_docker_deprecated_warning(kspray_root: Path) -> None:
     _write_gv(
         kspray_root,
-        "kube_version: v1.29.5\n"
-        "container_manager: docker\n",
+        "kube_version: v1.29.5\ncontainer_manager: docker\n",
     )
     findings = _run(kspray_root)
     warns = [f for f in findings if f.severity == Severity.WARN and "deprecated" in f.title]

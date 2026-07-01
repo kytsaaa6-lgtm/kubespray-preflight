@@ -30,32 +30,69 @@ console = Console()
 SEVERITY_LEVELS = {s.value: s for s in Severity}
 
 CONFIG_TOP_KEYS = {
-    "kubespray", "offline", "upstream", "ssh_targets", "viola_helm",
+    "kubespray",
+    "offline",
+    "upstream",
+    "ssh_targets",
+    "viola_helm",
     # 런타임 인프라 체크 섹션
-    "apt_mirror", "helm_charts", "minio", "viola_api", "haproxy_network", "node_preflight",
+    "apt_mirror",
+    "helm_charts",
+    "minio",
+    "viola_api",
+    "haproxy_network",
+    "node_preflight",
 }
 KUBESPRAY_KEYS = {"inventory"}
 OFFLINE_KEYS = {"registry", "files_mirror"}
 REGISTRY_KEYS = {
-    "url", "rewrite_registry_host", "insecure", "timeout",
-    "username", "password", "concurrency", "budget_seconds",
+    "url",
+    "rewrite_registry_host",
+    "insecure",
+    "timeout",
+    "username",
+    "password",
+    "concurrency",
+    "budget_seconds",
 }
 FILES_KEYS = {
-    "url", "rewrite_url_base", "insecure", "timeout",
-    "username", "password", "concurrency", "budget_seconds",
+    "url",
+    "rewrite_url_base",
+    "insecure",
+    "timeout",
+    "username",
+    "password",
+    "concurrency",
+    "budget_seconds",
 }
 UPSTREAM_KEYS = {"ref", "remote"}
 VIOLA_HELM_KEYS = {"packaging_root", "required_runtime_vars", "runtime_provided"}
 APT_MIRROR_KEYS = {"url", "username", "password", "insecure", "timeout", "required_packages"}
-HELM_CHARTS_KEYS = {"url", "username", "password", "insecure", "timeout", "budget_seconds", "charts"}
+HELM_CHARTS_KEYS = {
+    "url",
+    "username",
+    "password",
+    "insecure",
+    "timeout",
+    "budget_seconds",
+    "charts",
+}
 MINIO_KEYS = {"url", "access_key", "secret_key", "insecure", "timeout"}
 VIOLA_API_KEYS = {"url", "health_path", "timeout", "insecure", "strict"}
 HAPROXY_NETWORK_KEYS = {"vip", "api_port", "health_port", "timeout", "backends", "strict"}
 NODE_PREFLIGHT_KEYS = {
-    "ssh_user", "ssh_key", "ssh_password", "ssh_port", "timeout",
-    "concurrency", "budget_seconds",
-    "disk_min_gb", "required_ports_free", "required_kernel_modules",
-    "bpf_check", "python3_check",
+    "ssh_user",
+    "ssh_key",
+    "ssh_password",
+    "ssh_port",
+    "timeout",
+    "concurrency",
+    "budget_seconds",
+    "disk_min_gb",
+    "required_ports_free",
+    "required_kernel_modules",
+    "bpf_check",
+    "python3_check",
 }
 
 
@@ -78,7 +115,9 @@ def _check_config_typos(cfg: dict) -> list[str]:
 
     for top in cfg:
         if top not in CONFIG_TOP_KEYS:
-            issues.append(f"unknown top-level config key: {top!r} (allowed: {sorted(CONFIG_TOP_KEYS)})")
+            issues.append(
+                f"unknown top-level config key: {top!r} (allowed: {sorted(CONFIG_TOP_KEYS)})"
+            )
 
     check("kubespray", KUBESPRAY_KEYS, cfg.get("kubespray") or {})
     off = cfg.get("offline") or {}
@@ -121,7 +160,9 @@ def list_checks() -> None:
 def list_images_cmd(
     kubespray_path: Path = typer.Argument(..., help="kubespray 저장소 루트"),
     inventory: Optional[Path] = typer.Option(None, help="inventory 경로"),
-    as_json: bool = typer.Option(False, "--json", help="JSON 으로 출력 (mirror sync 스크립트 연동용)"),
+    as_json: bool = typer.Option(
+        False, "--json", help="JSON 으로 출력 (mirror sync 스크립트 연동용)"
+    ),
 ) -> None:
     """kubespray 가 pull 할 모든 이미지를 출력. 미러 동기화 스크립트와 연동하기 좋습니다."""
     tree = kubespray_meta.load_tree(kubespray_path.resolve(), inventory)
@@ -178,15 +219,25 @@ def show(
 def diagnose(
     kubespray_path: Annotated[Path, typer.Argument(help="kubespray 저장소 루트")],
     config: Annotated[Optional[Path], typer.Option(help="YAML 설정 파일")] = None,
-    inventory: Annotated[Optional[Path], typer.Option(help="inventory 경로 (config 보다 우선)")] = None,
-    only: Annotated[Optional[str], typer.Option(help="실행할 체크만 콤마로 (예: inventory,offline_images)")] = None,
+    inventory: Annotated[
+        Optional[Path], typer.Option(help="inventory 경로 (config 보다 우선)")
+    ] = None,
+    only: Annotated[
+        Optional[str], typer.Option(help="실행할 체크만 콤마로 (예: inventory,offline_images)")
+    ] = None,
     skip: Annotated[Optional[str], typer.Option(help="제외할 체크")] = None,
-    dry_run: Annotated[bool, typer.Option("--dry-run", help="ansible-playbook --check 도 실행")] = False,
-    dry_run_limit: Annotated[Optional[str], typer.Option(help="--check 실행시 --limit 호스트")] = None,
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="ansible-playbook --check 도 실행")
+    ] = False,
+    dry_run_limit: Annotated[
+        Optional[str], typer.Option(help="--check 실행시 --limit 호스트")
+    ] = None,
     json_out: Annotated[Optional[Path], typer.Option(help="JSON 리포트 경로")] = None,
     md_out: Annotated[Optional[Path], typer.Option(help="Markdown 리포트 경로")] = None,
     fail_on: Annotated[str, typer.Option(help="이 심각도 이상이면 exit 1")] = "error",
-    quiet: Annotated[bool, typer.Option("--quiet", "-q", help="warn 미만 finding 은 콘솔 출력 생략")] = False,
+    quiet: Annotated[
+        bool, typer.Option("--quiet", "-q", help="warn 미만 finding 은 콘솔 출력 생략")
+    ] = False,
     strict_config: Annotated[
         bool,
         typer.Option("--strict-config", help="설정 파일에 알 수 없는 키가 있으면 즉시 실패"),
